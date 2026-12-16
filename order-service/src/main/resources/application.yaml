@@ -55,3 +55,30 @@ spring:
 
 server:
   port: 8081
+
+
+  management:
+    endpoints:
+      web:
+        exposure:
+          include: health,info,metrics
+
+    endpoint:
+      health:
+        show-details: always
+        probes:
+          enabled: true
+      info:
+        enabled: true
+      metrics:
+        enabled: true
+
+    metrics:
+      tags:
+        application: ${spring.application.name}
+
+  info:
+    app:
+      name: Order Service
+      description: Order management and orchestration microservice
+      version: 1.0.0

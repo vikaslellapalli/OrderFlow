@@ -57,3 +57,31 @@ payment:
   mock:
     force-failure: false
     force-consumer-exception: false
+
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+  endpoint:
+    health:
+      show-details: always
+      probes:
+        enabled: true
+    info:
+      enabled: true
+    metrics:
+      enabled: true
+
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+info:
+  app:
+    name: Payment Service
+    description: Payment processing microservice
+    version: 1.0.0
