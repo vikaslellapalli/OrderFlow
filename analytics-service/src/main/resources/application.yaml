@@ -5,7 +5,6 @@ spring:
 
   kafka:
     bootstrap-servers: localhost:9092
-
     streams:
       application-id: orderflow-analytics
       properties:
@@ -20,4 +19,3 @@ management:
     web:
       exposure:
         include: health,info
-

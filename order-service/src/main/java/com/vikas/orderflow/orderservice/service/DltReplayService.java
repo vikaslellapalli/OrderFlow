@@ -1,6 +1,9 @@
+
 package com.vikas.orderflow.orderservice.service;
 
 import com.vikas.orderflow.orderservice.dto.DltReplayRequest;
+
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 
@@ -22,6 +25,7 @@ public class DltReplayService {
     private final KafkaTemplate<String, Object> kafkaTemplate;
 
     public DltReplayService(
+            @Qualifier("jsonKafkaTemplate")
             KafkaTemplate<String, Object> kafkaTemplate
     ) {
         this.kafkaTemplate = kafkaTemplate;

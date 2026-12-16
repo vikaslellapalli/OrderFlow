@@ -57,7 +57,8 @@ public class OrderService {
                 saveOrder.getCustomerId(),
                 saveOrder.getProductId(),
                 saveOrder.getQuantity(),
-                saveOrder.getTotalAmount()
+                saveOrder.getTotalAmount(),
+                request.getOrderSource()
         );
 
         // 4. Save the event in the outbox table.

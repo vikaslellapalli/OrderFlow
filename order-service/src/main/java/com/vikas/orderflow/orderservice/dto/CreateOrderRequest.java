@@ -24,6 +24,8 @@ public class CreateOrderRequest {
     @DecimalMin(value = "0.01", message = "Total amount must be greater than zero")
     private BigDecimal totalAmount;
 
+    private String orderSource = "WEB";
+
     public CreateOrderRequest() {
     }
 
@@ -57,5 +59,13 @@ public class CreateOrderRequest {
 
     public void setTotalAmount(BigDecimal totalAmount) {
         this.totalAmount = totalAmount;
+    }
+
+    public String getOrderSource() {
+        return orderSource;
+    }
+
+    public void setOrderSource(String orderSource) {
+        this.orderSource = orderSource;
     }
 }

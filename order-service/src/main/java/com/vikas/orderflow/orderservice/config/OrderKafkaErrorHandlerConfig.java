@@ -2,6 +2,8 @@
 package com.vikas.orderflow.orderservice.config;
 
 import org.apache.kafka.common.TopicPartition;
+
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -15,6 +17,7 @@ public class OrderKafkaErrorHandlerConfig {
 
     @Bean
     public CommonErrorHandler orderKafkaErrorHandler(
+            @Qualifier("jsonKafkaTemplate")
             KafkaTemplate<String, Object> kafkaTemplate
     ) {
 

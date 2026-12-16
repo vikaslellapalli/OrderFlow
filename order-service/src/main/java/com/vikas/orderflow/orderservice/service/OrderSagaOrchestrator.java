@@ -6,11 +6,15 @@ import com.vikas.orderflow.orderservice.entity.OrderSaga;
 import com.vikas.orderflow.orderservice.enums.CompensationStatus;
 import com.vikas.orderflow.orderservice.enums.OrderStatus;
 import com.vikas.orderflow.orderservice.enums.SagaStatus;
-import com.vikas.orderflow.orderservice.event.*;
+import com.vikas.orderflow.orderservice.event.InventoryReleaseCommand;
+import com.vikas.orderflow.orderservice.event.InventoryReserveCommand;
+import com.vikas.orderflow.orderservice.event.OrchestratorInventoryReleaseResult;
+import com.vikas.orderflow.orderservice.event.OrchestratorInventoryResult;
+import com.vikas.orderflow.orderservice.event.OrchestratorPaymentResult;
+import com.vikas.orderflow.orderservice.event.PaymentProcessCommand;
 import com.vikas.orderflow.orderservice.repository.OrderRepository;
 import com.vikas.orderflow.orderservice.repository.OrderSagaRepository;
 
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,16 +26,16 @@ public class OrderSagaOrchestrator {
 
     private final OrderSagaRepository sagaRepository;
     private final OrderRepository orderRepository;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final OutboxService outboxService;
 
     public OrderSagaOrchestrator(
             OrderSagaRepository sagaRepository,
             OrderRepository orderRepository,
-            KafkaTemplate<String, Object> kafkaTemplate
+            OutboxService outboxService
     ) {
         this.sagaRepository = sagaRepository;
         this.orderRepository = orderRepository;
-        this.kafkaTemplate = kafkaTemplate;
+        this.outboxService = outboxService;
     }
 
     @Transactional
@@ -49,19 +53,22 @@ public class OrderSagaOrchestrator {
             );
         }
 
-        // 1. Create the normal Order record.
+        // 1. Create the Order.
         Order order = new Order();
+
         order.setId(orderId);
         order.setCustomerId(customerId);
         order.setProductId(productId);
         order.setQuantity(quantity);
         order.setTotalAmount(BigDecimal.valueOf(totalAmount));
         order.setStatus(OrderStatus.PENDING);
-        order.setCompensationStatus(CompensationStatus.NOT_REQUIRED);
+        order.setCompensationStatus(
+                CompensationStatus.NOT_REQUIRED
+        );
 
         orderRepository.save(order);
 
-        // 2. Create the Saga record.
+        // 2. Create the Saga.
         OrderSaga saga = new OrderSaga(
                 orderId,
                 customerId,
@@ -71,9 +78,10 @@ public class OrderSagaOrchestrator {
         );
 
         saga.setStatus(SagaStatus.INVENTORY_PENDING);
+
         sagaRepository.save(saga);
 
-        // 3. Publish inventory reservation command.
+        // 3. Save the inventory command in the outbox.
         InventoryReserveCommand command =
                 new InventoryReserveCommand(
                         orderId,
@@ -83,11 +91,7 @@ public class OrderSagaOrchestrator {
                         totalAmount
                 );
 
-        kafkaTemplate.send(
-                "orchestration.inventory.reserve",
-                orderId.toString(),
-                command
-        );
+        outboxService.saveInventoryReserveCommand(command);
     }
 
     @Transactional
@@ -97,6 +101,7 @@ public class OrderSagaOrchestrator {
 
         OrderSaga saga = getSaga(event.orderId());
 
+        // Ignore duplicate or late results.
         if (saga.getStatus() != SagaStatus.INVENTORY_PENDING) {
             return;
         }
@@ -105,14 +110,13 @@ public class OrderSagaOrchestrator {
 
         if ("RESERVED".equals(event.status())) {
 
-            // Update normal order status.
             order.setStatus(OrderStatus.INVENTORY_RESERVED);
             orderRepository.save(order);
 
             saga.setStatus(SagaStatus.PAYMENT_PENDING);
             sagaRepository.save(saga);
 
-            // Start payment processing.
+            // Start payment processing through the outbox.
             PaymentProcessCommand command =
                     new PaymentProcessCommand(
                             saga.getOrderId(),
@@ -122,11 +126,7 @@ public class OrderSagaOrchestrator {
                             saga.getTotalAmount()
                     );
 
-            kafkaTemplate.send(
-                    "orchestration.payment.process",
-                    saga.getOrderId().toString(),
-                    command
-            );
+            outboxService.savePaymentProcessCommand(command);
 
         } else if ("REJECTED".equals(event.status())) {
 
@@ -137,8 +137,10 @@ public class OrderSagaOrchestrator {
             sagaRepository.save(saga);
 
         } else {
+
             throw new IllegalArgumentException(
-                    "Unknown inventory result status: " + event.status()
+                    "Unknown inventory result status: "
+                            + event.status()
             );
         }
     }
@@ -167,13 +169,17 @@ public class OrderSagaOrchestrator {
         } else if ("FAILED".equals(event.status())) {
 
             order.setStatus(OrderStatus.PAYMENT_FAILED);
-            order.setCompensationStatus(CompensationStatus.PENDING);
+
+            order.setCompensationStatus(
+                    CompensationStatus.PENDING
+            );
+
             orderRepository.save(order);
 
             saga.setStatus(SagaStatus.COMPENSATION_PENDING);
             sagaRepository.save(saga);
 
-            // Payment failed. Release the previously reserved inventory.
+            // Payment failed: release the reserved inventory.
             InventoryReleaseCommand command =
                     new InventoryReleaseCommand(
                             saga.getOrderId(),
@@ -182,15 +188,13 @@ public class OrderSagaOrchestrator {
                             "PAYMENT_FAILED"
                     );
 
-            kafkaTemplate.send(
-                    "orchestration.inventory.release",
-                    saga.getOrderId().toString(),
-                    command
-            );
+            outboxService.saveInventoryReleaseCommand(command);
 
         } else {
+
             throw new IllegalArgumentException(
-                    "Unknown payment result status: " + event.status()
+                    "Unknown payment result status: "
+                            + event.status()
             );
         }
     }
@@ -212,13 +216,17 @@ public class OrderSagaOrchestrator {
             sagaRepository.save(saga);
 
             Order order = getOrder(event.orderId());
-            order.setCompensationStatus(CompensationStatus.COMPLETED);
-            orderRepository.save(order);
 
+            order.setCompensationStatus(
+                    CompensationStatus.COMPLETED
+            );
+
+            orderRepository.save(order);
         }
     }
 
     private OrderSaga getSaga(UUID orderId) {
+
         return sagaRepository.findById(orderId)
                 .orElseThrow(() ->
                         new IllegalArgumentException(
@@ -228,6 +236,7 @@ public class OrderSagaOrchestrator {
     }
 
     private Order getOrder(UUID orderId) {
+
         return orderRepository.findById(orderId)
                 .orElseThrow(() ->
                         new IllegalArgumentException(

@@ -9,6 +9,7 @@ public record OrderCreatedEvent(
         String customerId,
         String productId,
         Integer quantity,
-        BigDecimal totalAmount
+        BigDecimal totalAmount,
+        String orderSource
 ) {
 }

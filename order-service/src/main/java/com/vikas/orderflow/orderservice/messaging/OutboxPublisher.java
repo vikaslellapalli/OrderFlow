@@ -1,8 +1,10 @@
+
 package com.vikas.orderflow.orderservice.messaging;
 
 import com.vikas.orderflow.orderservice.entity.OutboxEvent;
 import com.vikas.orderflow.orderservice.repository.OutboxEventRepository;
 import com.vikas.orderflow.orderservice.service.OutboxEventSerializer;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -15,17 +17,25 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class OutboxPublisher {
 
+    private static final String AVRO_ORDER_CREATED_TOPIC =
+            "order.created.avro";
+
     private final OutboxEventRepository outboxEventRepository;
-    private final KafkaTemplate<String, Object> kafkaTemplate;
+    private final KafkaTemplate<String, Object> jsonKafkaTemplate;
+    private final KafkaTemplate<String, Object> avroKafkaTemplate;
     private final OutboxEventSerializer eventSerializer;
 
     public OutboxPublisher(
             OutboxEventRepository outboxEventRepository,
-            KafkaTemplate<String, Object> kafkaTemplate,
+            @Qualifier("jsonKafkaTemplate")
+            KafkaTemplate<String, Object> jsonKafkaTemplate,
+            @Qualifier("avroKafkaTemplate")
+            KafkaTemplate<String, Object> avroKafkaTemplate,
             OutboxEventSerializer eventSerializer
     ) {
         this.outboxEventRepository = outboxEventRepository;
-        this.kafkaTemplate = kafkaTemplate;
+        this.jsonKafkaTemplate = jsonKafkaTemplate;
+        this.avroKafkaTemplate = avroKafkaTemplate;
         this.eventSerializer = eventSerializer;
     }
 
@@ -45,16 +55,35 @@ public class OutboxPublisher {
     public void publishSingleEvent(OutboxEvent outboxEvent) {
 
         try {
-            Object event = eventSerializer.deserialize(
+            String messageKey =
+                    outboxEvent.getAggregateId().toString();
+
+            // Publish the existing JSON event.
+            Object jsonEvent = eventSerializer.deserialize(
                     outboxEvent.getEventType(),
                     outboxEvent.getPayload()
             );
 
-            kafkaTemplate.send(
+            jsonKafkaTemplate.send(
                     outboxEvent.getTopic(),
-                    outboxEvent.getAggregateId().toString(),
-                    event
+                    messageKey,
+                    jsonEvent
             ).get(10, TimeUnit.SECONDS);
+
+            // Additionally publish ORDER_CREATED as Avro.
+            if ("ORDER_CREATED".equals(outboxEvent.getEventType())) {
+
+                com.vikas.orderflow.avro.OrderCreatedEvent avroEvent =
+                        eventSerializer.deserializeAvroOrderCreated(
+                                outboxEvent.getPayload()
+                        );
+
+                avroKafkaTemplate.send(
+                        AVRO_ORDER_CREATED_TOPIC,
+                        messageKey,
+                        avroEvent
+                ).get(10, TimeUnit.SECONDS);
+            }
 
             outboxEvent.setStatus("PUBLISHED");
             outboxEvent.setPublishedAt(LocalDateTime.now());

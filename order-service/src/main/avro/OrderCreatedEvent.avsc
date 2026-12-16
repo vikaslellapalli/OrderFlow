@@ -1,3 +1,4 @@
+
 {
   "type": "record",
   "name": "OrderCreatedEvent",
@@ -22,6 +23,11 @@
     {
       "name": "totalAmount",
       "type": "double"
+    },
+    {
+      "name": "orderSource",
+      "type": "string",
+      "default": "WEB"
     }
   ]
 }

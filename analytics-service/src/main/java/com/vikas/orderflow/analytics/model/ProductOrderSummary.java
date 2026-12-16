@@ -1,4 +1,3 @@
-
 package com.vikas.orderflow.analytics.model;
 
 import java.math.BigDecimal;
