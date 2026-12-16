@@ -1,0 +1,23 @@
+
+spring:
+  application:
+    name: analytics-service
+
+  kafka:
+    bootstrap-servers: localhost:9092
+
+    streams:
+      application-id: orderflow-analytics
+      properties:
+        processing.guarantee: exactly_once_v2
+        auto.offset.reset: earliest
+
+server:
+  port: 8087
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+

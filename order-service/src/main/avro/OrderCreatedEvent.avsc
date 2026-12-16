@@ -1,0 +1,27 @@
+{
+  "type": "record",
+  "name": "OrderCreatedEvent",
+  "namespace": "com.vikas.orderflow.avro",
+  "fields": [
+    {
+      "name": "orderId",
+      "type": "string"
+    },
+    {
+      "name": "customerId",
+      "type": "string"
+    },
+    {
+      "name": "productId",
+      "type": "string"
+    },
+    {
+      "name": "quantity",
+      "type": "int"
+    },
+    {
+      "name": "totalAmount",
+      "type": "double"
+    }
+  ]
+}
